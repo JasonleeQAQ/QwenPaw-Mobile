@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 画布 400，图形约占 260；自适应图标安全区为 66/108，因此缩到 0.62。 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="400" android:viewportHeight="400">
+    <group android:pivotX="200" android:pivotY="200" android:scaleX="0.68" android:scaleY="0.68" android:translateY="8">
+        <group android:pivotX="97.5" android:pivotY="181.5" android:rotation="-25"><path android:fillColor="#FFF" android:pathData="M71.5,181.5a26,35 0,1 1,52 0a26,35 0,1 1,-52 0z" /></group>
+        <group android:pivotX="160" android:pivotY="118.5" android:rotation="-6"><path android:fillColor="#FFF" android:pathData="M133,118.5a27,39 0,1 1,54 0a27,39 0,1 1,-54 0z" /></group>
+        <group android:pivotX="240" android:pivotY="118.5" android:rotation="6"><path android:fillColor="#FFF" android:pathData="M213,118.5a27,39 0,1 1,54 0a27,39 0,1 1,-54 0z" /></group>
+        <group android:pivotX="302.5" android:pivotY="181.5" android:rotation="25"><path android:fillColor="#FFF" android:pathData="M276.5,181.5a26,35 0,1 1,52 0a26,35 0,1 1,-52 0z" /></group>
+        <path android:fillColor="#FFF" android:pathData="M200,177C250,177 285,226 285,268C285,298 264,297 240,293C222,290 212,287 200,287C188,287 178,290 160,293C136,297 115,298 115,268C115,226 150,177 200,177z" />
+    </group>
+</vector>

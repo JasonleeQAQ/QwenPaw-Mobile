@@ -6,3 +6,10 @@ build/
 xcuserdata/
 .env
 __pycache__/
+android-signing/
+signing.properties
+*.p12
+*.jks
+*.keystore
+local.properties
+.gradle/

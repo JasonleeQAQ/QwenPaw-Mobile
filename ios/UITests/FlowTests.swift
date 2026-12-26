@@ -499,6 +499,19 @@ final class FlowTests: XCTestCase {
         XCTAssert(app.buttons["停止生成"].waitForNonExistence(timeout: 30))
     }
 
+    /// 设置最下方显示 App 版本、作者、邮箱和源代码链接。
+    func testAbout() {
+        launch()
+        openDrawer()
+        app.buttons["设置"].tap()
+        let mail = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'admin@jzy.qzz.io'")).firstMatch
+        for _ in 0..<5 where !(mail.exists && mail.isHittable) { app.swipeUp() }
+        XCTAssert(mail.isHittable)
+        see("App 版本")
+        see("开高达的少女")
+        shot("about")
+    }
+
     func testToggleRollback() {
         launch()
         openDrawer()

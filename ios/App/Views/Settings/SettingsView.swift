@@ -42,6 +42,13 @@ struct SettingsView: View {
                 Section { Button("退出登录", role: .destructive) { confirmLogout = true } } footer: {
                     Text("更换服务器地址需要先退出登录。")
                 }
+                Section("关于") {
+                    LabeledContent("App 版本", value: About.version)
+                    LabeledContent("作者", value: About.author)
+                    Link(destination: About.mail) { LabeledContent("邮箱", value: About.email) }
+                    Link(destination: About.repo) { LabeledContent("源代码", value: "GitHub") }
+                }
+                .tint(.primary)
             }
             .navigationTitle("设置").navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成", role: .confirm) { dismiss() } } }
@@ -60,6 +67,17 @@ struct SettingsView: View {
         do { try await workspace.api.setActiveModel(slot, agent: agent) } catch { return error.userMessage }
         await workspace.refreshAgents()
         return nil
+    }
+}
+
+enum About {
+    static let author = "酷安 @开高达的少女"
+    static let email = "admin@jzy.qzz.io"
+    static let mail = URL(string: "mailto:" + email)!
+    static let repo = URL(string: "https://github.com/JasonleeQAQ/QwenPaw-Mobile")!
+    static var version: String {
+        let info = Bundle.main.infoDictionary
+        return "\(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
     }
 }
 
