@@ -10,7 +10,8 @@ struct ChatItemView: View, @MainActor Equatable {
     let item: ChatItem
     /// 只有一段回复的末尾才放复制按钮；夹在工具之间的短句长按复制。
     var showsCopy = true
-    static func == (a: Self, b: Self) -> Bool { a.item == b.item && a.showsCopy == b.showsCopy }
+    var deadline: Date?
+    static func == (a: Self, b: Self) -> Bool { a.item == b.item && a.showsCopy == b.showsCopy && a.deadline == b.deadline }
 
     var body: some View {
         switch item.body {
@@ -45,7 +46,7 @@ struct ChatItemView: View, @MainActor Equatable {
         case .reasoning(let text, let active):
             ReasoningView(text: text, active: active)
         case .tool(let card):
-            ToolCardView(card: card)
+            ToolCardView(card: card, deadline: deadline)
         }
     }
 }
@@ -66,6 +67,7 @@ struct CopyIconButton: View {
             Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
         } label: {
             Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .contentTransition(.symbolEffect(.replace)).animation(.snappy, value: copied)
                 .font(.footnote).foregroundStyle(.secondary)
                 .frame(minWidth: 44, minHeight: 32, alignment: .leading).contentShape(.rect)
         }
@@ -93,11 +95,12 @@ private struct SelectTextButton: View {
 struct ReasoningView: View {
     let text: String
     let active: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button { expanded.toggle() } label: {
+            Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { expanded.toggle() } } label: {
                 HStack(spacing: 10) {
                     Image(systemName: "brain").font(.footnote).symbolEffect(.pulse, isActive: active).frame(width: 20)
                     Text(active ? "正在思考" : "思考过程")
@@ -113,26 +116,53 @@ struct ReasoningView: View {
                 Text(ChatItemBuilder.clip(text)).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
                     .padding(.leading, 12)
                     .overlay(alignment: .leading) { Capsule().fill(.quaternary).frame(width: 3) }
+                    .transition(.opacity)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
+/// 工具超时前的剩余时间，最后 10 秒变橙色。
+struct ToolCountdown: View {
+    let deadline: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = max(0, Int(deadline.timeIntervalSince(context.date).rounded(.up)))
+            Label(Self.format(left), systemImage: "timer").labelStyle(.titleAndIcon)
+                .font(.caption.monospacedDigit()).foregroundStyle(left <= 10 ? Color.orange : .secondary)
+                .contentTransition(.numericText(countsDown: true)).animation(.snappy, value: left)
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Color.primary.opacity(0.06), in: .capsule)
+                .fixedSize()
+                .accessibilityLabel("\(left) 秒后超时")
+        }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        .transition(.opacity)
+    }
+
+    static func format(_ s: Int) -> String {
+        s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%d:%02d", s / 60, s % 60)
+    }
+}
+
 struct ToolCardView: View {
     let card: ToolCard
+    var deadline: Date?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expanded = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Button { expanded.toggle() } label: {
+            HStack(spacing: 8) {
+            Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { expanded.toggle() } } label: {
                 HStack(spacing: 10) {
-                    icon.frame(width: 20)
+                    ZStack { icon.transition(reduceMotion ? .opacity : .scale(scale: 0.4).combined(with: .opacity)) }
+                        .frame(width: 20).animation(.snappy(duration: 0.3), value: card.state)
                     Text(card.name).foregroundStyle(card.state == .failed ? Color.red : .primary).layoutPriority(1)
                     Text(card.detail).font(.footnote.monospaced()).foregroundStyle(.secondary).truncationMode(.middle)
                     Spacer(minLength: 4)
-                    Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
                 }
                 .font(.subheadline).lineLimit(1)
                 .frame(minHeight: 36).contentShape(.rect)
@@ -140,6 +170,13 @@ struct ToolCardView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(card.name)，\(stateText)")
             .accessibilityValue(expanded ? "已展开" : "已折叠")
+                if card.state == .running, let deadline { ToolCountdown(deadline: deadline) }
+                Image(systemName: "chevron.right").font(.caption2.bold()).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(expanded ? 90 : 0))
+                    .frame(minHeight: 36).contentShape(.rect)
+                    .onTapGesture { withAnimation(reduceMotion ? nil : .snappy(duration: 0.28)) { expanded.toggle() } }
+                    .accessibilityHidden(true)
+            }
             if expanded {
                 if !card.arguments.isEmpty { section("参数", card.arguments) }
                 if !card.output.isEmpty { section("输出", card.output) }

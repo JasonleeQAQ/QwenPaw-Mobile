@@ -105,6 +105,19 @@ extension APIClient {
         return url
     }
 
+    /// 正在执行的工具还剩多少秒会被超时终止；没有时限的不返回。
+    func toolTimeouts(session: String) async throws -> [String: TimeInterval] {
+        Self.toolTimeouts(try await send("GET", "/api/tool-calls/" + PathCoding.segment(session), timeout: 10))
+    }
+
+    static func toolTimeouts(_ json: JSONValue) -> [String: TimeInterval] {
+        (json["items"]?.array ?? []).reduce(into: [:]) { out, item in
+            guard item["status"]?.string == "running", let id = item["tool_call_id"]?.string,
+                  let left = item["kill_remaining"]?.double else { return }
+            out[id] = left
+        }
+    }
+
     /// 服务器是否开启了语音转写。旧版本没有这个接口，按未开启处理。
     func transcriptionEnabled() async throws -> Bool {
         do {

@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SidebarView: View {
     @Environment(Workspace.self) private var workspace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let close: () -> Void
     let openSettings: () -> Void
     @State private var search = ""
@@ -102,6 +103,8 @@ struct SidebarView: View {
         .contentMargins(.bottom, 20, for: .scrollContent)
         .environment(\.defaultMinListRowHeight, 10)
         .refreshable { await workspace.refreshChats() }
+        // 改名、置顶、删除后平滑归位；切换智能体是整表更换，不做动画。
+        .animation(reduceMotion || !workspace.listLoaded ? nil : .snappy(duration: 0.3), value: ListKey(agent: workspace.agentID, ids: filtered.map(\.id)))
         .overlay {
             if let error = workspace.listError, workspace.chats.isEmpty {
                 ContentUnavailableView {
@@ -112,6 +115,8 @@ struct SidebarView: View {
             } else if !workspace.listLoaded { ProgressView() }
         }
     }
+
+    private struct ListKey: Equatable { let agent: String?; let ids: [String] }
 
     private var filterName: String? { workspace.groups.first { $0.id == workspace.groupFilter }?.name }
 

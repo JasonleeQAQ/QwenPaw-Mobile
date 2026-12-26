@@ -4,7 +4,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        Group {
+        ZStack {
             switch app.phase {
             case .launching:
                 ProgressView("正在连接…").controlSize(.large)
@@ -25,6 +25,7 @@ struct RootView: View {
                 }
             }
         }
+        .animation(.smooth(duration: 0.3), value: app.phase)
         .task { await app.start() }
     }
 }

@@ -44,7 +44,10 @@ struct ChatScreen: View {
                 Button("重试") { Task { await conversation.open() } }.buttonStyle(.glassProminent)
             }
         default:
-            if conversation.isEmpty, !conversation.isBusy { emptyState } else { transcript }
+            ZStack {
+                if conversation.isEmpty, !conversation.isBusy { emptyState.transition(.opacity) } else { transcript.transition(.opacity) }
+            }
+            .animation(.smooth(duration: 0.25), value: conversation.isEmpty && !conversation.isBusy)
         }
     }
 
@@ -69,18 +72,24 @@ struct ChatScreen: View {
             VStack(alignment: .leading, spacing: 18) {
                 if conversation.hasMore {
                     Button { loadOlder() } label: {
-                        if conversation.loadingOlder { ProgressView() } else { Text("加载更早的消息").font(.footnote) }
+                        HStack(spacing: 8) {
+                            if conversation.loadingOlder { ProgressView().controlSize(.small) }
+                            else { Image(systemName: "clock.arrow.circlepath") }
+                            Text(conversation.loadingOlder ? "正在加载…" : "加载更早的消息")
+                        }
+                        .font(.subheadline.weight(.medium)).padding(.horizontal, 8).frame(minHeight: 28)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .buttonStyle(.glass).buttonBorderShape(.capsule)
+                    .frame(maxWidth: .infinity, minHeight: 52)
                     .disabled(conversation.isBusy || conversation.loadingOlder)
                 }
                 VStack(alignment: .leading, spacing: 0) {
-                    rows(conversation.historyItems, before: nil, after: conversation.liveItems.first)
-                    rows(conversation.liveItems, before: conversation.historyItems.last, after: nil)
+                    rows(conversation.historyItems, before: nil, after: conversation.liveItems.first, live: false)
+                    rows(conversation.liveItems, before: conversation.historyItems.last, after: nil, live: true)
                 }
                 .scrollTargetLayout()
                 // 放在可滚动内容里：大字号、横屏或键盘弹出时也不会盖住导航栏和输入框。
-                ForEach(workspace.approvals(for: conversation)) { ApprovalCard(approval: $0) }
+                ForEach(workspace.approvals(for: conversation)) { ApprovalCard(approval: $0).modifier(AppearUp(active: true)) }
                 status
             }
             .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 24)
@@ -100,6 +109,7 @@ struct ChatScreen: View {
             // 内容增高或键盘弹出时，仍在跟随就保持贴底。
             if following, new.height != old.height || new.inset != old.inset { position.scrollTo(edge: .bottom) }
         }
+        .task(id: conversation.runningTools) { await conversation.trackToolTimeouts() }
         .onScrollPhaseChange { _, phase in
             switch phase {
             case .interacting: following = false
@@ -109,13 +119,19 @@ struct ChatScreen: View {
         }
     }
 
-    private func rows(_ items: [ChatItem], before: ChatItem?, after: ChatItem?) -> some View {
+    private func rows(_ items: [ChatItem], before: ChatItem?, after: ChatItem?, live: Bool) -> some View {
         ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
             let next = i + 1 < items.count ? items[i + 1] : after
-            ChatItemView(item: item, showsCopy: next?.isProcess != true).equatable()
+            ChatItemView(item: item, showsCopy: next?.isProcess != true, deadline: live ? deadline(item) : nil).equatable()
+                // 刚发出的消息和流式内容才有出场动画；历史和重新归位的内容直接显示。
+                .modifier(AppearUp(active: live || (conversation.phase == .sending && i == items.count - 1)))
                 .padding(.top, ChatItem.gap(after: i > 0 ? items[i - 1] : before, item))
                 .id(item.id)
         }
+    }
+
+    private func deadline(_ item: ChatItem) -> Date? {
+        if case .tool(let card) = item.body { conversation.toolDeadlines[card.callID] } else { nil }
     }
 
     private struct ScrollState: Equatable { var near: Bool; var height: CGFloat; var inset: CGFloat }
@@ -130,7 +146,7 @@ struct ChatScreen: View {
             .font(.footnote).foregroundStyle(.secondary)
         case .sending, .streaming:
             if conversation.liveItems.isEmpty || !hasActiveIndicator {
-                ThinkingDots().accessibilityLabel("正在生成")
+                PawThinking().modifier(AppearUp(active: true))
             }
         case .stopping:
             Text("正在停止…").font(.footnote).foregroundStyle(.secondary)
@@ -175,7 +191,7 @@ struct ChatScreen: View {
                     .buttonStyle(.glass).buttonBorderShape(approvalIDs.isEmpty ? .circle : .capsule)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
                     .accessibilityLabel(approvalIDs.isEmpty ? "回到底部" : "有工具等待审批，回到底部")
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
                     .zIndex(1)
             }
             // 过渡层只跟着输入框，“回到底部”按钮出现时不多遮正文。
@@ -187,6 +203,7 @@ struct ChatScreen: View {
         }
         .padding(.top, 8)
         .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: approvalIDs)
+        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: following || nearBottom)
     }
 
     private var approvalIDs: [String] { workspace.approvals(for: conversation).map(\.id) }
@@ -233,15 +250,5 @@ struct ChatScreen: View {
     }
     @ViewBuilder private func choice(_ title: String, _ on: Bool) -> some View {
         if on { Label(title, systemImage: "checkmark") } else { Text(title) }
-    }
-}
-
-struct ThinkingDots: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    var body: some View {
-        Image(systemName: "ellipsis")
-            .font(.title2.bold()).foregroundStyle(.secondary)
-            .symbolEffect(.variableColor.iterative, isActive: !reduceMotion)
-            .frame(minHeight: 24)
     }
 }

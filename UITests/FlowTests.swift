@@ -115,6 +115,25 @@ final class FlowTests: XCTestCase {
         XCTAssertEqual(after, before + 1)
     }
 
+    /// 等待时显示小爪子；工具执行时倒计时递减，结束后消失。
+    func testThinkingPawAndToolCountdown() async throws {
+        launch()
+        send("长任务倒计时")
+        XCTAssert(app.descendants(matching: .any)["思考中……"].waitForExistence(timeout: 5))
+        shot("paw")
+        see("开始执行长任务")
+        let left = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH '秒后超时'")).firstMatch
+        XCTAssert(left.waitForExistence(timeout: 6))
+        shot("countdown")
+        let first = try XCTUnwrap(Int(left.label.prefix { $0.isNumber }))
+        XCTAssert((8...20).contains(first), "\(first)")
+        try await Task.sleep(for: .seconds(3))
+        let second = try XCTUnwrap(Int(left.label.prefix { $0.isNumber }))
+        XCTAssert(second < first && second >= first - 7, "\(first) → \(second)")
+        see("长任务已完成")
+        XCTAssertFalse(left.exists)
+    }
+
     /// 键盘打开时发送多行消息，列表要贴着底部，不能滚过头留下空白。
     func testSendWithKeyboardStaysAtBottom() async throws {
         launch()
@@ -165,6 +184,7 @@ final class FlowTests: XCTestCase {
         see("历史回答 12")
         for _ in 0..<12 where !app.buttons["加载更早的消息"].isHittable { app.swipeDown(velocity: .fast) }
         shot("scrolled-up")
+        shot("load-older")
         app.buttons["加载更早的消息"].tap()
         see("历史问题 7")
         openDrawer()

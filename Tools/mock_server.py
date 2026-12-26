@@ -115,6 +115,9 @@ add_chat("代码助手的会话", 1, agent="coder")
 SEED = copy.deepcopy((CHATS, MSGS))
 
 
+RUNNING_TOOLS = {}  # 运行中的工具，供倒计时
+
+
 class Run:
     def __init__(self, cid, user_text, client):
         self.cid, self.text, self.client = cid, user_text, client
@@ -160,7 +163,11 @@ class Run:
         self.emit({"object": "message", "id": a, "type": "plugin_call", "role": "assistant", "status": "completed", "content": done})
         self.saved.append(msg("assistant", done, "plugin_call", self.turn))
         self.emit({"object": "message", "id": b, "type": "plugin_call_output", "role": "tool", "status": "in_progress", "content": []})
-        out, state = work()
+        RUNNING_TOOLS[call] = {"tool_call_id": call, "tool_name": name, "session_id": CHATS[self.cid]["session_id"], "status": "running", "_end": time.time() + args.get("timeout", 60)}
+        try:
+            out, state = work()
+        finally:
+            RUNNING_TOOLS.pop(call, None)
         res = [{"type": "data", "data": {"call_id": call, "name": name, "output": out, "state": state}}]
         self.emit({"object": "message", "id": b, "type": "plugin_call_output", "role": "tool", "status": "completed", "content": res})
         self.saved.append(msg("tool", res, "plugin_call_output", self.turn))
@@ -187,14 +194,14 @@ class Run:
         try:
             self.emit({**r, "status": "created"})
             self.emit({**r, "status": "in_progress"})
-            self.pause(0.5)
+            self.pause(4 if "倒计时" in self.text else 0.5)
             if "失败" in self.text:
                 end = {**r, "status": "failed", "error": {"code": "quota", "message": "模型额度不足（模拟）"}}
                 return
             self.say("先想一想用户要什么，再决定怎么回答。", "reasoning")
             if "长任务" in self.text:
                 self.say("开始执行长任务。")
-                self.tool("execute_shell_command", {"command": "sleep 12"}, lambda: (self.pause(12), ("长任务输出\n" * 20, "success"))[1])
+                self.tool("execute_shell_command", {"command": "sleep 12", "timeout": 20}, lambda: (self.pause(12), ("长任务输出\n" * 20, "success"))[1])
                 self.say("长任务已完成。")
             elif "审批" in self.text:
                 self.tool("execute_shell_command", {"command": "rm -rf ./tmp-demo"}, self.approval)
@@ -324,6 +331,9 @@ class H(BaseHTTPRequestHandler):
             return self.reply({"valid": True, "username": "tester"})
         if p == "/api/auth/revoke-token":
             return self.reply({"ok": True})
+        if g := re.fullmatch(r"/api/tool-calls/([^/]+)", p):
+            items = [{**{k: v for k, v in t.items() if k != "_end"}, "kill_remaining": max(0, t["_end"] - time.time()), "offload_remaining": None} for t in list(RUNNING_TOOLS.values()) if t["session_id"] == unquote(g[1])]
+            return self.reply({"items": items, "total": len(items)})
         if p == "/api/workspace/transcription-provider-type":
             return self.reply({"transcription_provider_type": "disabled" if STATS.get("asr", "disabled") == "disabled" else "whisper_api"})
         if p == "/api/workspace/transcribe":

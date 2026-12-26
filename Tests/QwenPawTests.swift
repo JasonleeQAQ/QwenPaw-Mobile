@@ -321,6 +321,14 @@ private func reduce(_ lines: [String]) -> TurnReducer {
 }
 
 @Suite struct ToolRowTests {
+    /// 只有正在执行且有时限的工具才显示倒计时。
+    @Test func toolTimeouts() throws {
+        let json = try JSONValue.parse(Data(#"{"items":[{"tool_call_id":"a","status":"running","kill_remaining":41.5},{"tool_call_id":"b","status":"running","kill_remaining":null},{"tool_call_id":"c","status":"offloaded","kill_remaining":9},{"tool_call_id":"d","status":"running","kill_remaining":60}],"total":4}"#.utf8))
+        #expect(APIClient.toolTimeouts(json) == ["a": 41.5, "d": 60])
+        #expect(ToolCountdown.format(65) == "1:05")
+        #expect(ToolCountdown.format(3725) == "1:02:05")
+    }
+
     /// 只含换行的回复不显示，否则界面上只剩一个复制按钮。
     @Test func blankRepliesAreHidden() {
         let call = WireContent(["type": "data", "data": ["call_id": "c", "name": "execute_shell_command", "arguments": "{\"command\":\"cd /tmp\\n  ls\"}"]])!

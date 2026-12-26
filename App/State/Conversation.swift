@@ -23,6 +23,8 @@ final class Conversation: Identifiable {
     /// 上一轮的结果提示（失败、已停止）。
     private(set) var notice: String?
     var alert: String?
+    /// 运行中工具的超时时刻，按 call_id。
+    private(set) var toolDeadlines: [String: Date] = [:]
 
     var draft: String { didSet { Preferences.setDraft(draft, draftKey) } }
     var uploads: [Upload] = []
@@ -363,6 +365,34 @@ final class Conversation: Identifiable {
     func nudge() {
         if let backoff { backoff.cancel() }
         else { streamTask?.cancel() } // 之后只查询状态与历史，不会重发消息
+    }
+
+    // MARK: 工具倒计时
+
+    var runningTools: [String] {
+        liveItems.compactMap { if case .tool(let c) = $0.body, c.state == .running { c.callID } else { nil } }
+    }
+
+    /// 有工具在执行时定期核对剩余时间；读取失败不打扰用户，只是不显示倒计时。
+    func trackToolTimeouts() async {
+        defer { toolDeadlines = [:] }
+        guard !runningTools.isEmpty, let session = chat?.sessionID else { return }
+        var first = true
+        while !Task.isCancelled {
+            if let left = try? await api.toolTimeouts(session: session) {
+                let now = Date.now
+                var next: [String: Date] = [:]
+                for (id, seconds) in left {
+                    let date = now.addingTimeInterval(seconds)
+                    // 网络延迟造成的细小偏差不更新，避免秒数来回跳。
+                    if let old = toolDeadlines[id], abs(old.timeIntervalSince(date)) < 1.5 { next[id] = old } else { next[id] = date }
+                }
+                if next != toolDeadlines { toolDeadlines = next }
+            }
+            // 工具刚开始时服务器可能还没登记，先快查一次。
+            try? await Task.sleep(for: first ? .milliseconds(600) : .seconds(3))
+            first = false
+        }
     }
 
     // MARK: 停止

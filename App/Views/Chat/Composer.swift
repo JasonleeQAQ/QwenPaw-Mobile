@@ -52,6 +52,8 @@ struct Composer: View {
             .padding(.horizontal, 8)
             .glassEffect(.regular, in: .rect(cornerRadius: 27))
             .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: expanded)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.22), value: voice.isActive)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.25), value: conversation.uploads.map(\.id))
             .photosPicker(isPresented: $showPhotos, selection: $photos, maxSelectionCount: 9, matching: .any(of: [.images, .videos]))
             .fileImporter(isPresented: $showFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { urls.forEach { conversation.attach(file: $0) } }
@@ -108,7 +110,7 @@ struct Composer: View {
             Image(systemName: "plus").font(.system(size: 18, weight: .medium)).frame(width: 38, height: 38)
                 .background(Color.primary.opacity(0.08), in: .circle).contentShape(.circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityLabel("添加附件")
     }
 
@@ -129,7 +131,7 @@ struct Composer: View {
         } label: {
             Image(systemName: "mic").font(.system(size: 18, weight: .medium)).frame(width: 38, height: 38).contentShape(.circle)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .accessibilityLabel("语音输入")
         .accessibilityIdentifier("composer.mic")
     }
@@ -141,7 +143,7 @@ struct Composer: View {
                 Image(systemName: "xmark").font(.system(size: 16, weight: .medium)).frame(width: 38, height: 38)
                     .background(Color.primary.opacity(0.08), in: .circle).contentShape(.circle)
             }
-            .buttonStyle(.plain).accessibilityLabel("取消语音输入")
+            .buttonStyle(PressableStyle()).accessibilityLabel("取消语音输入")
             switch voice.phase {
             case .recording:
                 Circle().fill(.red).frame(width: 10, height: 10).scaleEffect(1 + (reduceMotion ? 0 : voice.level * 0.8))
@@ -180,13 +182,20 @@ struct Composer: View {
             .padding(.horizontal, 14).frame(height: 38)
             .background(Color.primary.opacity(0.08), in: .capsule).contentShape(.capsule)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressableStyle())
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityLabel("模型与思考强度")
         .accessibilityValue([slot?.model, effort].compactMap { $0 }.joined(separator: "，"))
     }
 
-    @ViewBuilder private var action: some View {
+    private var action: some View {
+        ZStack { actionButton.transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity)) }
+            .buttonStyle(PressableStyle())
+            .animation(.snappy(duration: 0.25), value: conversation.isBusy)
+            .animation(.easeOut(duration: 0.15), value: conversation.canSend)
+    }
+
+    @ViewBuilder private var actionButton: some View {
         if conversation.isBusy {
             Button { Task { await conversation.stop() } } label: { icon("stop.fill", Color(.label)) }
                 .disabled(conversation.phase == .stopping || conversation.chat == nil)

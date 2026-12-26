@@ -18,7 +18,7 @@ struct ApprovalCard: View {
             }
             if !approval.summary.isEmpty { Text(approval.summary).font(.subheadline).lineLimit(4) }
             if !approval.params.isEmpty {
-                Button { showParams.toggle() } label: {
+                Button { withAnimation(.snappy(duration: 0.25)) { showParams.toggle() } } label: {
                     Text(showParams ? "收起参数" : "查看参数").font(.caption).frame(minHeight: 28)
                 }
                 if showParams {
