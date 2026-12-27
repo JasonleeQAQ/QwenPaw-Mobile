@@ -306,8 +306,12 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(raw) if raw and "json" in (self.headers.get("Content-Type") or "") else {}
         if p == "/mock/stats":
             return self.reply({**STATS, "rules": RULES, "config": CONFIG, "cron": CRON, "chats": [c["name"] + ":" + c["status"] for c in CHATS.values()]})
+        if p == "/mock/models":  # 之后的模型列表多带 extra 个字段齐全的模型，用来测试超大列表
+            STATS["extra_models"] = int(q.get("extra", 0))
+            return self.reply({})
         if p == "/mock/reset":
             STATS["asr"] = "disabled"
+            STATS["extra_models"] = 0
             with LOCK:
                 for r in RUNS.values():
                     r.stopped.set()
@@ -354,7 +358,10 @@ class H(BaseHTTPRequestHandler):
             base = {"workspace_dir": "/data", "enabled": True, "pinned": False, "startup_status": "running", "available_in_chat": True, "active_model": None}
             return self.reply({"agents": [{**base, "id": "default", "name": "默认助手", "description": "通用助手"}, {**base, "id": "coder", "name": "代码助手", "description": "写代码", "active_model": {"provider_id": "mock", "model": "mock-mini"}}, {**base, "id": "off", "name": "已停用", "description": "", "enabled": False}]})
         if p == "/api/models":
-            return self.reply(MODELS) if q.get("view") == "selected" else self.err(400, "缺少 view=selected")
+            if q.get("view") != "selected":
+                return self.err(400, "缺少 view=selected")
+            big = [{"id": f"vendor/huge-{i}", "name": f"Huge {i}", "description": "plain text. " * 40, **{f"field_{k}": f"value-{k}" for k in range(30)}} for i in range(STATS.get("extra_models", 0))]
+            return self.reply([{**MODELS[0], "extra_models": MODELS[0]["extra_models"] + big}, *MODELS[1:]])
         if p == "/api/models/active":
             if m == "PUT":
                 SLOT.update(provider_id=body["provider_id"], model=body["model"])

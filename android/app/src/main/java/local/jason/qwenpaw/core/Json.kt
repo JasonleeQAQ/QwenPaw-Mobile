@@ -175,10 +175,11 @@ sealed interface Json {
 
         private fun text(): String {
             if (!peek('"')) fail()
-            val end = s.indexOf('"', i)
-            if (end < 0) fail()
-            val slash = s.indexOf('\\', i)
-            if (slash < 0 || slash > end) return s.substring(i, end).also { i = end + 1 }
+            // 只在本字符串内找反斜杠。用 indexOf 会一直扫到文档末尾，大文档的耗时按平方增长。
+            var end = i
+            while (end < s.length && s[end] != '"' && s[end] != '\\') end++
+            if (end == s.length) fail()
+            if (s[end] == '"') return s.substring(i, end).also { i = end + 1 }
             val out = StringBuilder()
             while (true) {
                 if (i >= s.length) fail()

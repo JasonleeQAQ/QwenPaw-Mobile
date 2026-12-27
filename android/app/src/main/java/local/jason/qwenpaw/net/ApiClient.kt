@@ -113,7 +113,8 @@ class ApiClient(val server: HttpUrl, @Volatile private var token: String?, priva
     suspend fun send(method: String, path: String, query: Map<String, String?> = emptyMap(), body: Json? = null, timeout: Long = 30): Json {
         val data = bytes(request(method, path, query, body?.encode()?.toRequestBody(JSON)), timeout)
         if (data.isEmpty()) return Json.Null
-        return Json.parseOrNull(String(data)) ?: throw ApiError.BadResponse()
+        // 模型列表可能超过 1 MB，解析不能占用界面线程。
+        return withContext(Dispatchers.Default) { Json.parseOrNull(String(data)) } ?: throw ApiError.BadResponse()
     }
 
     /** 打开 SSE 流。返回前已确认 HTTP 状态为 2xx。服务器每 25 秒有心跳，90 秒没有任何数据就视为断线。 */

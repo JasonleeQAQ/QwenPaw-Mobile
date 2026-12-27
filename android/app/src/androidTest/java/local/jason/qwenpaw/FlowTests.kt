@@ -212,6 +212,7 @@ class FlowTests {
         openChat("示例：历史分页")
         see("历史回答 12")
         for (i in 0 until 12) { if (device.hasObject(By.text("加载更早的消息"))) break; device.swipe(500, 700, 500, 1700, 12) }
+        pause(1000) // 等顶部回弹结束，回弹中的点按只会停住列表。
         val anchor = find(By.textStartsWith("历史回答 8"))
         val y = anchor.visibleBounds.top
         shot("older-before")
@@ -336,6 +337,27 @@ class FlowTests {
         send("你好")
         see("示例回复")
         idle()
+    }
+
+    /** 供应商有上千个模型、列表有几 MB 时，打开模型面板不能卡住界面。 */
+    @Test fun hugeModelListStaysResponsive() {
+        http("/mock/models?extra=2000")
+        try {
+            composer().click()
+            tap(By.descStartsWith("模型与思考强度"))
+            find(By.text("本会话的模型"))
+            // 主线程被占住时，回调要等它空闲才能执行。
+            var worst = 0L
+            repeat(30) {
+                val t = SystemClock.uptimeMillis()
+                instrumentation.runOnMainSync {}
+                worst = maxOf(worst, SystemClock.uptimeMillis() - t)
+                pause(100)
+            }
+            find(By.descStartsWith("Mock，"), 20_000)
+            shot("huge-models")
+            assertTrue("主线程卡了 $worst 毫秒", worst < 1000)
+        } finally { http("/mock/reset") }
     }
 
     @Test fun runningConfigOnlyChangesTarget() {
