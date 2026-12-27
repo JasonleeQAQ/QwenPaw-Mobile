@@ -306,12 +306,12 @@ class H(BaseHTTPRequestHandler):
         body = json.loads(raw) if raw and "json" in (self.headers.get("Content-Type") or "") else {}
         if p == "/mock/stats":
             return self.reply({**STATS, "rules": RULES, "config": CONFIG, "cron": CRON, "chats": [c["name"] + ":" + c["status"] for c in CHATS.values()]})
-        if p == "/mock/models":  # 之后的模型列表多带 extra 个字段齐全的模型，用来测试超大列表
-            STATS["extra_models"] = int(q.get("extra", 0))
+        if p == "/mock/models":  # 之后的模型列表多带 extra 个字段齐全的模型、providers 个供应商，并延迟 delay 毫秒返回
+            STATS.update(extra_models=int(q.get("extra", 0)), extra_providers=int(q.get("providers", 0)), models_delay=int(q.get("delay", 0)))
             return self.reply({})
         if p == "/mock/reset":
             STATS["asr"] = "disabled"
-            STATS["extra_models"] = 0
+            STATS.update(extra_models=0, extra_providers=0, models_delay=0)
             with LOCK:
                 for r in RUNS.values():
                     r.stopped.set()
@@ -361,7 +361,9 @@ class H(BaseHTTPRequestHandler):
             if q.get("view") != "selected":
                 return self.err(400, "缺少 view=selected")
             big = [{"id": f"vendor/huge-{i}", "name": f"Huge {i}", "description": "plain text. " * 40, **{f"field_{k}": f"value-{k}" for k in range(30)}} for i in range(STATS.get("extra_models", 0))]
-            return self.reply([{**MODELS[0], "extra_models": MODELS[0]["extra_models"] + big}, *MODELS[1:]])
+            more = [{"id": f"more-{i}", "name": f"More {i}", "enabled": True, "models": [{"id": "m", "name": "M"}], "extra_models": []} for i in range(STATS.get("extra_providers", 0))]
+            time.sleep(STATS.get("models_delay", 0) / 1000)
+            return self.reply([{**MODELS[0], "extra_models": MODELS[0]["extra_models"] + big}, *MODELS[1:], *more])
         if p == "/api/models/active":
             if m == "PUT":
                 SLOT.update(provider_id=body["provider_id"], model=body["model"])

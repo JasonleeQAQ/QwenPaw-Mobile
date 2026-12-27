@@ -50,17 +50,20 @@ fun ModelSheet(c: Conversation, onDismiss: () -> Unit) {
     LaunchedEffect(Unit) { reload() }
 
     ModalBottomSheet(onDismiss, containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Row(Modifier.padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("本会话的模型", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-            TextButton(onDismiss) { Text("完成") }
-        }
-        ModelPicker(w.model(c), ::choose) {
-            val t = c.thinking
-            if (t != null && t.options.isNotEmpty()) Group(footer = error, footerError = true) {
-                val level = c.pendingThinking ?: t.level
-                val options = listOf("inherit" to "默认（${ThinkingInfo.title(t.effective)}）") + t.options.map { it to ThinkingInfo.title(it) } + if (t.level == "budget") listOf("budget" to ThinkingInfo.title("budget")) else emptyList()
-                Choice("思考强度", options, level, ::setThinking)
-            } else error?.let { Text(it, Modifier.padding(24.dp, 8.dp), color = MaterialTheme.colorScheme.error) }
+        // 高度从一开始就固定。随内容变高的话，列表到达时面板会先冲到顶再缩回半屏。
+        Column(Modifier.fillMaxHeight()) {
+            Row(Modifier.padding(start = 24.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("本会话的模型", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+                TextButton(onDismiss) { Text("完成") }
+            }
+            ModelPicker(w.model(c), ::choose) {
+                val t = c.thinking
+                if (t != null && t.options.isNotEmpty()) Group(footer = error, footerError = true) {
+                    val level = c.pendingThinking ?: t.level
+                    val options = listOf("inherit" to "默认（${ThinkingInfo.title(t.effective)}）") + t.options.map { it to ThinkingInfo.title(it) } + if (t.level == "budget") listOf("budget" to ThinkingInfo.title("budget")) else emptyList()
+                    Choice("思考强度", options, level, ::setThinking)
+                } else error?.let { Text(it, Modifier.padding(24.dp, 8.dp), color = MaterialTheme.colorScheme.error) }
+            }
         }
     }
 }

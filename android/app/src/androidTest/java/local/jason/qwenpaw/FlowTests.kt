@@ -339,6 +339,26 @@ class FlowTests {
         idle()
     }
 
+    /** 模型列表比面板晚到时，面板不能先冲高再缩回。 */
+    @Test fun modelSheetDoesNotJump() {
+        http("/mock/models?providers=20&delay=1500")
+        try {
+            composer().click()
+            tap(By.desc("模型与思考强度"))
+            find(By.text("本会话的模型"))
+            val tops = mutableListOf<Int>()
+            val end = SystemClock.uptimeMillis() + 5000
+            while (SystemClock.uptimeMillis() < end) try { device.findObject(By.text("本会话的模型"))?.let { tops += it.visibleBounds.top } } catch (_: androidx.test.uiautomator.StaleObjectException) {}
+            find(By.desc("OpenRouter，1 个模型"))
+            shot("sheet-settled")
+            val log = tops.fold(listOf<Int>()) { l, y -> if (l.lastOrNull() == y) l else l + y }
+            android.util.Log.i("SheetTops", "$log")
+            assertTrue("面板位置：$log", tops.last() - tops.min() < 30)
+            // 停稳之后，列表到达前后位置不变。
+            assertTrue("面板位置：$log", tops.drop(tops.size / 5).let { it.max() - it.min() } < 30)
+        } finally { http("/mock/reset") }
+    }
+
     /** 供应商有上千个模型、列表有几 MB 时，打开模型面板不能卡住界面。 */
     @Test fun hugeModelListStaysResponsive() {
         http("/mock/models?extra=2000")
